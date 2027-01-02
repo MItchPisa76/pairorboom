@@ -31,7 +31,7 @@ jobs:
           else echo "::warning::The secret BUTLER_API_KEY is missing, so itch.io was not updated."; fi
       - uses: actions/checkout@v5
         if: steps.key.outputs.found
-      # What was chosen in the editor. A run by hand uploads also when it is not automatic.
+      # What was chosen in the editor. A run by hand, or the button in the editor (published.json), uploads also when it is not automatic.
       - name: Is this version made, and now?
         id: choice
         if: steps.key.outputs.found
@@ -41,7 +41,8 @@ jobs:
           read -r enabled automatic target < <(jq -r '.platforms.itch | [.enabled, .automatic, .target] | @tsv' distributions/distribution.json)
           [[ "$target" =~ ^[A-Za-z0-9_./:-]+$ ]] || { echo "::error::Not an address of itch.io: $target"; exit 1; }
           echo "target=$target" >> "$GITHUB_OUTPUT"
-          if [ "$enabled" = true ] && { [ "$automatic" = true ] || [ "$EVENT" = workflow_dispatch ]; }; then echo "go=yes" >> "$GITHUB_OUTPUT"
+          asked=$(jq -r '.itch.asked // false' distributions/published.json 2>/dev/null || echo false)
+          if [ "$enabled" = true ] && { [ "$automatic" = true ] || [ "$asked" = true ] || [ "$EVENT" = workflow_dispatch ]; }; then echo "go=yes" >> "$GITHUB_OUTPUT"
           else echo "::notice::itch.io is off, or only by hand, in the editor. Nothing is uploaded."; fi
       - name: Upload the game, without the editor
         if: steps.choice.outputs.go
@@ -53,6 +54,7 @@ jobs:
           [ -n "$version" ] || { echo "::error::No version found in index.html"; exit 1; }
           mkdir "$RUNNER_TEMP/game" "$RUNNER_TEMP/butler"
           cp index.html game.js style.css licenses.txt languages.js "$RUNNER_TEMP/game/"
+          if [ -d packages ]; then cp -r packages "$RUNNER_TEMP/game/"; fi
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/butler.zip" https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
           chmod +x "$RUNNER_TEMP/butler/butler"
